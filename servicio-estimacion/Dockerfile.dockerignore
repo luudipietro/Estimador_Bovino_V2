@@ -1,0 +1,8 @@
+**
+!estimador/
+!servicio-estimacion/pyproject.toml
+!servicio-estimacion/uv.lock
+!servicio-estimacion/.python-version
+!servicio-estimacion/src/
+**/__pycache__
+**/.venv
