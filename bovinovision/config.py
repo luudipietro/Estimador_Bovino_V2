@@ -28,3 +28,13 @@ BANDAS_PESO = [0, 100, 200, 300, 10_000]
 
 for _d in (TABLAS, CACHE, RUNS):
     _d.mkdir(parents=True, exist_ok=True)
+
+# Jornadas de campo del dataset propio. `carpeta` (= "<dia>pesos") es la que figura en pesajes_leidos.csv; las rutas son
+# relativas a PROPIO. El 6/11 hubo dos salidas de la manga (un fotógrafo en cada una): dos carpetas de vacas.
+JORNADAS = {
+    "8-10": {"id": "20261008", "pantallas": "8-10pesos", "vacas": ["8-10vacas"]},
+    "22-10": {"id": "20261022", "pantallas": "22-10pesos", "vacas": ["22-10vacas"]},
+    "6-11": {"id": "20261106", "pantallas": "6-11 pesajes/pesos_6-11/fotos_viernes_6_11_26",
+             "vacas": ["6-11 pesajes/vacas 6-11 carlino/06-11-2026", "6-11 pesajes/vacas 6-11 dipi"]},
+}
+

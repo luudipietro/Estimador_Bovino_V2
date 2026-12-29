@@ -21,7 +21,7 @@ import config
 
 pillow_heif.register_heif_opener()
 
-DIAS = {"8-10": "20261008", "22-10": "20261022"}
+DIAS = {dia: j["id"] for dia, j in config.JORNADAS.items()}
 VENTANA_MAX_S = 60          # una foto de vaca a más de esto de la pantalla anterior no se asigna a nadie
 EXT_FOTO = {".jpg", ".jpeg", ".heic"}
 ORIENT_GIRA = {5, 6, 7, 8}  # orientaciones EXIF que intercambian ancho y alto
@@ -49,9 +49,10 @@ def main():
     # --- pantallas: hora EXIF y pesaje_id correlativo por día (las que no son pesaje solo marcan un corte) ---
     filas = []
     for r in leidos.itertuples():
-        info = leer_foto(config.PROPIO / r.carpeta / r.archivo)
+        info = leer_foto(config.PROPIO / config.JORNADAS[r.dia]["pantallas"] / r.archivo)
         filas.append({**r._asdict(), "hora_pantalla": info["hora"], "telefono_pantalla": info["telefono"]})
     pant = pd.DataFrame(filas).drop(columns="Index").sort_values(["dia", "hora_pantalla", "archivo"]).reset_index(drop=True)
+    pant = pant[pant.estado != "repetida"].reset_index(drop=True)   # segunda foto de la misma pantalla
     pant["pesaje_id"] = None
     for dia, g in pant[pant.estado != "no_es_pesaje"].groupby("dia"):
         pant.loc[g.index, "pesaje_id"] = [f"{DIAS[dia]}_{i:03d}" for i in range(1, len(g) + 1)]
@@ -63,13 +64,12 @@ def main():
     # --- fotos de vaca ---
     fotos, video = [], []
     for dia in DIAS:
-        carpeta = config.PROPIO / f"{dia}vacas"
-        for p in sorted(carpeta.iterdir()):
+        for p in sorted(q for c in config.JORNADAS[dia]["vacas"] for q in (config.PROPIO / c).iterdir()):
             if p.suffix.lower() not in EXT_FOTO:
                 video.append(p.name)
                 continue
             info = leer_foto(p)
-            fotos.append({"foto": f"{dia}vacas/{p.name}", "dia": dia, **info})
+            fotos.append({"foto": p.relative_to(config.PROPIO).as_posix(), "dia": dia, **info})
     fv = pd.DataFrame(fotos)
 
     # --- pareo: la última pantalla anterior (o de la misma hora) a cada foto de vaca ---

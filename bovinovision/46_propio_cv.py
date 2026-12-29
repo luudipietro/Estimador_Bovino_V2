@@ -185,6 +185,7 @@ def separar_validacion(animales_tr, seed, cada=7):
 def resumir(oof, salida, nombre):
     """Una predicción por animal (promedio geométrico de sus fotos), con la mediana como referencia y bootstrap por animal."""
     g = oof.groupby("animal_id")
+    err_lote = ((g.mediana_lote.first() - g.peso_kg.first()).abs() / g.peso_kg.first()).mean() * 100
     por = pd.DataFrame({"real": g.peso_kg.first(), "fold": g.fold.first(), "mediana_train": g.mediana_train.first(),
                         "pred": np.exp(g.apply(lambda d: np.log(d.pred).mean(), include_groups=False))})
     err_m = (por.pred - por.real).abs() / por.real * 100
@@ -193,6 +194,7 @@ def resumir(oof, salida, nombre):
     dif = [(err_b.to_numpy()[i] - err_m.to_numpy()[i]).mean() for i in (rng.integers(0, len(por), len(por)) for _ in range(2000))]
     r = {"nombre": nombre, "animales": int(len(por)), "mape_modelo": float(err_m.mean()), "mape_mediana": float(err_b.mean()),
          "mejora_puntos": float(err_b.mean() - err_m.mean()),
+         "mape_mediana_lote": float(err_lote),
          "mejora_ic95": [float(np.percentile(dif, 2.5)), float(np.percentile(dif, 97.5))],
          "sesgo_pct": float(((por.pred - por.real) / por.real).mean() * 100), "spearman": float(spearmanr(por.real, por.pred)[0]),
          "pred_min": float(por.pred.min()), "pred_max": float(por.pred.max()),
@@ -232,8 +234,7 @@ def main():
     np.random.seed(a.semilla)
     print(f"dispositivo={dispositivo} | {nombre} | salida: {salida}", flush=True)
 
-    df = pd.read_csv(config.PROPIO / "fotos.csv", dtype={"animal_id": str})
-    df = df[df.uso == "incluida"].reset_index(drop=True)
+    df = pd.read_csv(config.PROPIO / "entrenamiento.csv", dtype={"animal_id": str})   # de 48_propio_unificar.py
     animales = df.groupby("animal_id").peso_kg.first().sort_index()
     if a.limite_animales:
         animales = animales.iloc[:a.limite_animales]
@@ -254,7 +255,10 @@ def main():
         idx, pred = predecir(modelo, DataLoader(Vacas(te, a.tam, False), batch_size=a.batch, num_workers=a.workers), dispositivo)
         t = te.iloc[idx].copy()
         t["pred"], t["mediana_train"] = pred, float(an_tr.median())
-        filas.append(t[["foto", "animal_id", "fold", "peso_kg", "pred", "mediana_train"]])
+        # referencia más dura: mediana de entrenamiento del mismo lote (cuánto se logra solo reconociendo el fondo)
+        lote = df.groupby("animal_id").lote.first()
+        t["mediana_lote"] = t.lote.map(an_tr.groupby(lote.loc[an_tr.index]).median()).fillna(float(an_tr.median()))
+        filas.append(t[["archivo_curado", "animal_id", "fold", "lote", "peso_kg", "pred", "mediana_train", "mediana_lote"]])
         print(f"fold {k}: entrena {len(an_ent)} animales, valida {len(an_va)}, evalúa {len(animales[fold == k])} | "
               f"mejor época {ep} (MAPE val {mejor:.1f}%) | MAPE test fotos {metrics.mape(t.peso_kg, t.pred):.1f}% | {time.time() - t0:.0f}s",
               flush=True)
@@ -268,6 +272,7 @@ def main():
         print(f"MAPE modelo {r['mape_modelo']:.2f}% | mediana {r['mape_mediana']:.2f}% | mejora {r['mejora_puntos']:+.2f} puntos "
               f"(IC95 {r['mejora_ic95'][0]:+.2f} a {r['mejora_ic95'][1]:+.2f}) | Spearman {r['spearman']:+.2f} | "
               f"predice {r['pred_min']:.0f}-{r['pred_max']:.0f} kg | sesgo {r['sesgo_pct']:+.1f}%")
+        print(f"referencia 'mediana del lote' (solo saber dónde se sacó la foto): {r['mape_mediana_lote']:.2f}%")
 
     if a.final:
         an_va, an_ent = separar_validacion(animales, config.SEED, cada=10)
@@ -276,12 +281,13 @@ def main():
         fin.mkdir(exist_ok=True)
         torch.save(modelo.state_dict(), fin / "peso_convnext_propio.pt")
         (fin / "config.json").write_text(json.dumps({
-            "version": f"{pd.Timestamp.now():%Y-%m-%d} / fine-tuning sobre dataset propio v1 ({len(animales)} animales, {a.init})",
+            "version": f"{pd.Timestamp.now():%Y-%m-%d} / fine-tuning sobre dataset propio ({len(animales)} animales, {a.init})",
             "archivo_pose": "pose9.pt", "archivo_cnn": "peso_convnext_propio.pt", "archivo_detector": "detector_coco.pt",
             "backbone": "convnext_tiny", "tam": a.tam,
             "rango_entrenamiento_kg": [float(animales.min()), float(animales.max())],
             "cv_mape_oof": r["mape_modelo"], "cv_mape_mediana": r["mape_mediana"],
-            "nota": "Entrenado con 141 hembras de 292-485 kg de UN establecimiento. Fuera de ese rango no es confiable."},
+            "nota": f"Entrenado con {len(animales)} animales de {animales.min():.0f}-{animales.max():.0f} kg de UN establecimiento. "
+                    "Fuera de ese rango no es confiable."},
             indent=2, ensure_ascii=False), encoding="utf-8")
         print(f"modelo final -> {fin} (época {ep}, MAPE val interno {mejor:.1f}%). NO reemplaza a estimador/modelos/.")
 

@@ -13,7 +13,7 @@ from PIL import Image, ImageDraw, ImageOps
 
 import config
 
-CARPETAS = ["8-10pesos", "22-10pesos"]
+CARPETAS = {f"{dia}pesos": j["pantallas"] for dia, j in config.JORNADAS.items()}
 POR_HOJA = 4          # 2x2
 LADO = 720            # px por pantalla en la hoja: alcanza para leer el peso y el IDE
 HOJAS = config.DATA / "propio" / "revision"
@@ -33,8 +33,8 @@ def enderezar(im):
 def main():
     HOJAS.mkdir(parents=True, exist_ok=True)
     filas = []
-    for carpeta in CARPETAS:
-        fotos = sorted((config.PROPIO / carpeta).glob("*.jpg"), key=lambda p: (hora_exif(p), p.name))
+    for carpeta, ruta in CARPETAS.items():
+        fotos = sorted((config.PROPIO / ruta).glob("*.jpg"), key=lambda p: (hora_exif(p), p.name))
         for i, p in enumerate(fotos, 1):
             filas.append({"carpeta": carpeta, "archivo": p.name, "hora": hora_exif(p), "orden": i})
         for h in range(0, len(fotos), POR_HOJA):

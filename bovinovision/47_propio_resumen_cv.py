@@ -27,7 +27,7 @@ def main():
     if not filas:
         raise SystemExit("no hay corridas completas en runs/propio_cv/")
     t = pd.DataFrame(filas).sort_values("mape_modelo")
-    print("Corridas (OOF, 141 animales; la mediana es la referencia de 'no mirar la foto'):\n")
+    print("Corridas (OOF, por animal; la mediana es la referencia de 'no mirar la foto'):\n")
     print(t.round(2).to_string(index=False))
 
     # agrupar semillas: nombre_sN -> configuración
