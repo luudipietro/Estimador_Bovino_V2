@@ -34,7 +34,9 @@ def main():
     df = pd.read_csv(config.PROPIO / "fotos.csv", dtype={"animal_id": str})
     inc = df.uso == "incluida"
 
-    sp = splits.asignar_split(df[inc].animal_id)
+    # el split se asigna por tanda: así los animales de la v1 (8/10 y 22/10) conservan el que ya tenían
+    nueva = df.dia == "6-11"
+    sp = pd.concat([splits.asignar_split(df[inc & ~nueva].animal_id), splits.asignar_split(df[inc & nueva].animal_id)])
     df["split"] = df.animal_id.map(sp).where(inc)
     splits.verificar_sin_fuga(df[inc])
 
