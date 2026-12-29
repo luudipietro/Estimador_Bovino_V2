@@ -141,9 +141,32 @@ y `data/tablas/depth_*.parquet` ya están en `D:\claude_code\estimador_peso_bovi
 partición. Con eso las etapas siguientes (`08_features_2d.py --kp keypoints_pred`, baselines, gate de profundidad)
 corren en Windows sin GPU.
 
-##Correr Propio
+## 7. Reentrenar con el dataset propio v2 (lo que hay que correr AHORA)
+
+238 animales argentinos, partiendo del modelo de Bangladesh. No hay que abrir ni copiar ningún archivo: se corre
+todo desde una terminal. Usa `../dataset_propio/entrenamiento.csv` (ya generado en Windows por
+`48_propio_unificar.py`), las fotos de `curado/` y `../estimador/modelos/`.
+
+```bash
+cd /mnt/D/claude_code/estimador_peso_bovino/bovinovision
 export HSA_OVERRIDE_GFX_VERSION=10.3.0
-export HSA_OVERRIDE_GFX_VERSION=10.3.0
+uv sync --extra rocm --python 3.13
+
+# 0. prueba corta de la GPU (2 épocas, un fold)
 uv run --extra rocm python 46_propio_cv.py --solo-fold 0 --epocas 2 --nombre prueba_gpu
-bash correr_propio_cv.sh 2>&1 | tee runs/propio_cv.log
-uv run python 47_propio_resumen_cv.py
+
+# 1. validación cruzada de 5 folds por animal, 3 semillas
+for s in 1 2 3; do uv run --extra rocm python 46_propio_cv.py --init bangladesh --semilla $s --nombre v2_bangladesh_s$s; done
+
+# 2. resumen y ensemble de las semillas
+uv run --extra rocm python 47_propio_resumen_cv.py
+
+# 3. solo si el resultado convence: modelo final con todos los animales
+uv run --extra rocm python 46_propio_cv.py --init bangladesh --semilla 1 --solo-final --nombre final_v2
+```
+
+- El modelo final queda en `runs/propio_cv/final_v2/final/` y no pisa el que usa el servicio.
+- El error tiene que bajar de la **mediana del lote** (~8 %), que imprime cada corrida: si no, el modelo puede estar
+  reconociendo el fondo en vez de medir al animal.
+- **No correr `correr_propio_cv.sh`** tal como está: usa los nombres de las corridas de la v1 (141 animales) y las
+  pisaría. En el resumen, las referencias del pie (8,4 % y 7,2 %) son de la v1.
